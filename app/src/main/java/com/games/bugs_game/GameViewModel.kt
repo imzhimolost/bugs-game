@@ -3,7 +3,6 @@ package com.games.bugs_game
 import androidx.lifecycle.ViewModel
 
 class GameViewModel : ViewModel() {
-
     var score: Int = 0
         private set
     var hits: Int = 0
@@ -15,19 +14,25 @@ class GameViewModel : ViewModel() {
     var isGameOver: Boolean = false
     var isGameStarted: Boolean = false
 
-    var gravityBonusEndTime: Long = 0L
+    var activeBonusType: BonusType? = null
+        private set
+    var bonusEndTime: Long = 0L
         private set
 
-    fun isGravityActive(): Boolean = System.currentTimeMillis() < gravityBonusEndTime
-
-    fun getRemainingGravityMs(): Long = maxOf(0L, gravityBonusEndTime - System.currentTimeMillis())
-
-    fun activateGravity(durationMs: Long = 5000L) {
-        gravityBonusEndTime = System.currentTimeMillis() + durationMs
+    fun activateBonus(type: BonusType, durationMs: Long = 5000L) {
+        activeBonusType = type
+        bonusEndTime = System.currentTimeMillis() + durationMs
     }
 
-    fun cancelGravity() {
-        gravityBonusEndTime = 0L
+    fun getCurrentActiveBonus(): BonusType? {
+        return if (System.currentTimeMillis() < bonusEndTime) activeBonusType else null
+    }
+
+    fun getRemainingBonusMs(): Long = maxOf(0L, bonusEndTime - System.currentTimeMillis())
+
+    fun cancelBonus() {
+        activeBonusType = null
+        bonusEndTime = 0L
     }
 
     fun startNewGame(duration: Int) {
@@ -37,7 +42,7 @@ class GameViewModel : ViewModel() {
         remainingTimeSeconds = duration
         isGameOver = false
         isGameStarted = true
-        cancelGravity()
+        cancelBonus()
     }
 
     fun registerHit(points: Int) {
