@@ -15,6 +15,12 @@ import com.google.android.material.tabs.TabLayoutMediator
 
 class MainActivity : FragmentActivity() {
 
+    private lateinit var viewPager: ViewPager2
+
+    fun switchToEditorTab() {
+        viewPager.currentItem = 5
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -23,8 +29,7 @@ class MainActivity : FragmentActivity() {
         val viewPager = findViewById<ViewPager2>(R.id.viewPager)
 
         viewPager.adapter = object : FragmentStateAdapter(this) {
-            override fun getItemCount(): Int = 5
-
+            override fun getItemCount(): Int = 7
             override fun createFragment(position: Int): Fragment {
                 return when (position) {
                     0 -> RegistrationFragment()
@@ -32,6 +37,8 @@ class MainActivity : FragmentActivity() {
                     2 -> AuthorsFragment()
                     3 -> SettingsFragment()
                     4 -> RecordsFragment()
+                    5 -> LevelEditorFragment()
+                    6 -> SavedLevelsFragment()
                     else -> RegistrationFragment()
                 }
             }
@@ -43,7 +50,9 @@ class MainActivity : FragmentActivity() {
                 1 -> getString(R.string.tab_rules)
                 2 -> getString(R.string.tab_authors)
                 3 -> getString(R.string.tab_settings)
-                4 -> getString(R.string.tab_records)
+                4 -> "Рекорды"
+                5 -> "Редактор"
+                6 -> "Уровни"
                 else -> ""
             }
         }.attach()
