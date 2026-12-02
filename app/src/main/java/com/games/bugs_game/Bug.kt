@@ -1,12 +1,15 @@
 package com.games.bugs_game
 
+import kotlin.math.hypot
 import kotlin.random.Random
 
 enum class BugType {
     COMMON,
     FAST,
     RARE,
-    GOLDEN
+    GOLDEN,
+    FIRECRACKER,
+    PINATA
 }
 
 data class Bug(
@@ -20,7 +23,7 @@ data class Bug(
     val points: Int,
     val drawableResId: Int,
     var health: Int = 1,
-    val baseSpeed: Float = kotlin.math.hypot(speedX, speedY)
+    val baseSpeed: Float = hypot(speedX, speedY)
 ) {
     companion object {
         fun createRandom(): Bug {
@@ -37,16 +40,9 @@ data class Bug(
                     drawableResId = R.drawable.bug_rare,
                     health = 3
                 )
-                roll < 50 -> Bug(
-                    x = Random.nextFloat() * 700 + 150,
-                    y = Random.nextFloat() * 700 + 150,
-                    speedX = (if (Random.nextBoolean()) 1 else -1) * (Random.nextFloat() * 6 + 7),
-                    speedY = (if (Random.nextBoolean()) 1 else -1) * (Random.nextFloat() * 6 + 7),
-                    size = 130f,
-                    type = BugType.FAST,
-                    points = 25,
-                    drawableResId = R.drawable.bug_fast,
-                    health = 1
+                roll < 50 -> createFast(
+                    Random.nextFloat() * 700 + 150,
+                    Random.nextFloat() * 700 + 150
                 )
                 else -> Bug(
                     x = Random.nextFloat() * 700 + 150,
@@ -62,6 +58,20 @@ data class Bug(
             }
         }
 
+        fun createFast(startX: Float, startY: Float): Bug {
+            return Bug(
+                x = startX,
+                y = startY,
+                speedX = (if (Random.nextBoolean()) 1 else -1) * (Random.nextFloat() * 6 + 7),
+                speedY = (if (Random.nextBoolean()) 1 else -1) * (Random.nextFloat() * 6 + 7),
+                size = 130f,
+                type = BugType.FAST,
+                points = 25,
+                drawableResId = R.drawable.bug_fast,
+                health = 1
+            )
+        }
+
         fun createGolden(goldPrice: Float = GoldServiceRetrofit.cachedGoldPrice): Bug {
             val dynamicGoldPoints = (goldPrice / 100).toInt()
             return Bug(
@@ -75,6 +85,44 @@ data class Bug(
                 drawableResId = R.drawable.bug_gold,
                 health = 3
             )
+        }
+
+        fun createFirecracker(goldPrice: Float = GoldServiceRetrofit.cachedGoldPrice): Bug {
+            val dynamicGoldPoints = (goldPrice / 100).toInt()
+            return Bug(
+                x = Random.nextFloat() * 700 + 150,
+                y = Random.nextFloat() * 700 + 150,
+                speedX = (if (Random.nextBoolean()) 1 else -1) * 4f,
+                speedY = (if (Random.nextBoolean()) 1 else -1) * 4f,
+                size = 210f,
+                type = BugType.FIRECRACKER,
+                points = dynamicGoldPoints,
+                drawableResId = R.drawable.bugs_tnt,
+                health = 1
+            )
+        }
+
+        fun createPinata(goldPrice: Float = GoldServiceRetrofit.cachedGoldPrice): Bug {
+            val dynamicGoldPoints = (goldPrice / 100).toInt()
+            return Bug(
+                x = Random.nextFloat() * 700 + 150,
+                y = Random.nextFloat() * 700 + 150,
+                speedX = (if (Random.nextBoolean()) 1 else -1) * 3.5f,
+                speedY = (if (Random.nextBoolean()) 1 else -1) * 3.5f,
+                size = 220f,
+                type = BugType.PINATA,
+                points = dynamicGoldPoints,
+                drawableResId = R.drawable.bugs_pinata,
+                health = 1
+            )
+        }
+
+        fun createBonusBugByType(type: BugType): Bug {
+            return when (type) {
+                BugType.FIRECRACKER -> createFirecracker()
+                BugType.PINATA -> createPinata()
+                else -> createGolden()
+            }
         }
     }
 }

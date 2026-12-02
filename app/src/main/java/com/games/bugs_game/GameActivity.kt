@@ -46,7 +46,7 @@ class GameActivity : FragmentActivity(), SensorEventListener {
     private var mediaPlayer: MediaPlayer? = null
 
     private val bonusHandler = Handler(Looper.getMainLooper())
-    private val gravityDurationHandler = Handler(Looper.getMainLooper())
+    private val bonusDurationHandler = Handler(Looper.getMainLooper())
     private val goldenBugHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,6 +56,8 @@ class GameActivity : FragmentActivity(), SensorEventListener {
         tvScore = findViewById(R.id.tvScore)
         tvTimer = findViewById(R.id.tvTimer)
         val container = findViewById<FrameLayout>(R.id.gameContainer)
+
+        container.setBackgroundResource(GameSettings.activeBgResId)
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -79,12 +81,12 @@ class GameActivity : FragmentActivity(), SensorEventListener {
         gameViewModel.startNewGame(duration)
         updateScore()
 
-        gravityDurationHandler.removeCallbacksAndMessages(null)
+        bonusDurationHandler.removeCallbacksAndMessages(null)
 
         gameView.resetBugs()
         startTimer(duration)
         scheduleBonusSpawn()
-        scheduleGoldenBugSpawn()
+        scheduleSpecialBugSpawn()
     }
 
     private fun resumeAfterRotation() {
@@ -93,14 +95,14 @@ class GameActivity : FragmentActivity(), SensorEventListener {
         if (gameViewModel.remainingTimeSeconds > 0 && !gameViewModel.isGameOver) {
             startTimer(gameViewModel.remainingTimeSeconds)
             scheduleBonusSpawn()
-            scheduleGoldenBugSpawn()
+            scheduleSpecialBugSpawn()
 
-            val remainingGravityMs = gameViewModel.getRemainingGravityMs()
-            if (remainingGravityMs > 0) {
-                gravityDurationHandler.removeCallbacksAndMessages(null)
-                gravityDurationHandler.postDelayed({
-                    deactivateGravityBonus()
-                }, remainingGravityMs)
+            val remainingBonusMs = gameViewModel.getRemainingBonusMs()
+            if (remainingBonusMs > 0) {
+                bonusDurationHandler.removeCallbacksAndMessages(null)
+                bonusDurationHandler.postDelayed({
+                    deactivateActiveBonus()
+                }, remainingBonusMs)
             }
         } else {
             tvTimer.text = "Время: 0"
@@ -136,33 +138,41 @@ class GameActivity : FragmentActivity(), SensorEventListener {
         }, delayMillis)
     }
 
-    private fun scheduleGoldenBugSpawn() {
+    private fun scheduleSpecialBugSpawn() {
         goldenBugHandler.removeCallbacksAndMessages(null)
         goldenBugHandler.postDelayed({
             if (!gameViewModel.isGameOver) {
-                gameView.spawnGoldenCockroach()
-                scheduleGoldenBugSpawn()
+                gameView.spawnSpecialBug()
+                scheduleSpecialBugSpawn()
             }
         }, 20000)
     }
 
-    private fun activateGravityBonus() {
+    private fun activateSelectedBonus() {
         val durationMs = 5000L
-        gameViewModel.activateGravity(durationMs)
+        val bonusType = GameSettings.activeBonusType
+        gameViewModel.activateBonus(bonusType, durationMs)
 
-        Toast.makeText(this, "ГРАВИТАЦИЯ! Наклоняйте телефон!", Toast.LENGTH_SHORT).show()
-        playScreamSound()
+        val message = when (bonusType) {
+            BonusType.GRAVITY -> {
+                playScreamSound()
+                "ГРАВИТАЦИЯ! Наклоняйте телефон!"
+            }
+            BonusType.SLOWDOWN -> "ЗАМЕДЛЕНИЕ НА 5 СЕКУНД!"
+            BonusType.FREEZE -> "ЗАМОРОЗКА НА 5 СЕКУНД!"
+        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
-        gravityDurationHandler.removeCallbacksAndMessages(null)
-        gravityDurationHandler.postDelayed({
-            deactivateGravityBonus()
+        bonusDurationHandler.removeCallbacksAndMessages(null)
+        bonusDurationHandler.postDelayed({
+            deactivateActiveBonus()
         }, durationMs)
     }
 
-    private fun deactivateGravityBonus() {
-        gameViewModel.cancelGravity()
+    private fun deactivateActiveBonus() {
+        gameViewModel.cancelBonus()
         gameView.normalizeBugsSpeed()
-        Toast.makeText(this, "Гравитация выключена!", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Действие бонуса закончилось!", Toast.LENGTH_SHORT).show()
     }
 
     private fun playScreamSound() {
@@ -235,7 +245,7 @@ class GameActivity : FragmentActivity(), SensorEventListener {
         gameViewModel.isGameOver = true
         bonusHandler.removeCallbacksAndMessages(null)
         goldenBugHandler.removeCallbacksAndMessages(null)
-        gravityDurationHandler.removeCallbacksAndMessages(null)
+        bonusDurationHandler.removeCallbacksAndMessages(null)
         gameView.stopGame()
 
         val accuracy = gameViewModel.calculateAccuracy()
@@ -274,7 +284,7 @@ class GameActivity : FragmentActivity(), SensorEventListener {
         countDownTimer?.cancel()
         bonusHandler.removeCallbacksAndMessages(null)
         goldenBugHandler.removeCallbacksAndMessages(null)
-        gravityDurationHandler.removeCallbacksAndMessages(null)
+        bonusDurationHandler.removeCallbacksAndMessages(null)
         mediaPlayer?.release()
         gameView.stopGame()
     }
@@ -325,13 +335,19 @@ class GameActivity : FragmentActivity(), SensorEventListener {
             }
         }
 
-        fun spawnGoldenCockroach() {
-            val goldenBug = Bug.createGolden()
-            bugs.add(goldenBug)
+        fun spawnSpecialBug() {
+            val specialBug = Bug.createBonusBugByType(GameSettings.activeBonusBugType)
+            bugs.add(specialBug)
             invalidate()
+
+            val bugTitle = when (specialBug.type) {
+                BugType.FIRECRACKER -> "ЖУК-ПЕТАРДА"
+                BugType.PINATA -> "ЖУК-ПИНЬЯТА"
+                else -> "ЗОЛОТОЙ ТАРАКАН"
+            }
             Toast.makeText(
                 context,
-                "ЗОЛОТОЙ ТАРАКАН! Награда: ${goldenBug.points} очков!",
+                "$bugTitle! Награда: ${specialBug.points} очков!",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -357,9 +373,11 @@ class GameActivity : FragmentActivity(), SensorEventListener {
 
         private fun updatePhysics() {
             val speedFactor = GameSettings.speedMultiplier
+            val activeBonus = gameViewModel.getCurrentActiveBonus()
+            val bonusSpeedFactor = GameMechanics.getActiveBonusSpeedFactor(activeBonus)
 
             for (bug in bugs) {
-                if (gameViewModel.isGravityActive()) {
+                if (activeBonus == BonusType.GRAVITY) {
                     bug.speedX += tiltX * 1.5f
                     bug.speedY += tiltY * 1.5f
 
@@ -367,24 +385,24 @@ class GameActivity : FragmentActivity(), SensorEventListener {
                     bug.speedY *= 0.95f
                 }
 
-                bug.x += bug.speedX * speedFactor
-                bug.y += bug.speedY * speedFactor
+                bug.x += bug.speedX * speedFactor * bonusSpeedFactor
+                bug.y += bug.speedY * speedFactor * bonusSpeedFactor
 
                 val bound = bug.size / 2
                 if (bug.x <= bound) {
-                    bug.x = bound;
+                    bug.x = bound
                     bug.speedX = kotlin.math.abs(bug.speedX)
                 }
                 if (bug.x >= 1000 - bound) {
-                    bug.x = 1000 - bound;
+                    bug.x = 1000 - bound
                     bug.speedX = -kotlin.math.abs(bug.speedX)
                 }
                 if (bug.y <= bound) {
-                    bug.y = bound;
+                    bug.y = bound
                     bug.speedY = kotlin.math.abs(bug.speedY)
                 }
                 if (bug.y >= 1000 - bound) {
-                    bug.y = 1000 - bound;
+                    bug.y = 1000 - bound
                     bug.speedY = -kotlin.math.abs(bug.speedY)
                 }
             }
@@ -400,7 +418,6 @@ class GameActivity : FragmentActivity(), SensorEventListener {
             super.onDraw(canvas)
             val scaleX = width / 1000f
             val scaleY = height / 1000f
-
             val unitScale = getUnitScale()
 
             if (isBonusOnScreen) {
@@ -408,7 +425,13 @@ class GameActivity : FragmentActivity(), SensorEventListener {
                 val by = bonusY * scaleY
                 val bSize = bonusSize * unitScale
 
-                val bonusDrawable = AppCompatResources.getDrawable(context, android.R.drawable.ic_menu_compass)
+                val bonusResId = when (GameSettings.activeBonusType) {
+                    BonusType.GRAVITY -> android.R.drawable.ic_menu_compass
+                    BonusType.SLOWDOWN -> android.R.drawable.ic_media_rew
+                    BonusType.FREEZE -> android.R.drawable.ic_lock_idle_lock
+                }
+
+                val bonusDrawable = AppCompatResources.getDrawable(context, bonusResId)
                 bonusDrawable?.let {
                     it.setBounds(
                         (bx - bSize / 2).toInt(),
@@ -462,7 +485,7 @@ class GameActivity : FragmentActivity(), SensorEventListener {
                     val distToBonus = hypot(touchPx - bx, touchPy - by)
                     if (distToBonus <= bSize / 1.2f) {
                         isBonusOnScreen = false
-                        activateGravityBonus()
+                        activateSelectedBonus()
                         scheduleBonusSpawn()
                         invalidate()
                         return true
@@ -484,9 +507,8 @@ class GameActivity : FragmentActivity(), SensorEventListener {
                 if (hitBug != null) {
                     hitBug.health--
                     if (hitBug.health <= 0) {
-                        gameViewModel.registerHit(hitBug.points)
-                        bugs.remove(hitBug)
-                        bugs.add(Bug.createRandom())
+                        val earnedPoints = GameMechanics.processBugKill(hitBug, bugs, GameSettings.maxBugs)
+                        gameViewModel.registerHit(earnedPoints)
                     } else {
                         hitBug.speedX *= 1.3f
                         hitBug.speedY *= 1.3f
