@@ -86,7 +86,9 @@ class GameActivity : FragmentActivity(), SensorEventListener {
         gameView.startLoop()
         startTimer(duration)
         scheduleBonusSpawn()
-        scheduleSpecialBugSpawn()
+
+        val oneThirdMs = (duration * 1000L) / 3
+        scheduleSpecialBugSpawn(oneThirdMs / 2)
     }
 
     private fun resumeAfterRotation() {
@@ -96,7 +98,11 @@ class GameActivity : FragmentActivity(), SensorEventListener {
         if (gameViewModel.remainingTimeSeconds > 0 && !gameViewModel.isGameOver) {
             startTimer(gameViewModel.remainingTimeSeconds)
             scheduleBonusSpawn()
-            scheduleSpecialBugSpawn()
+
+            if (gameViewModel.specialBugsSpawned < 3) {
+                val remainingToBugMs = maxOf(500L, gameViewModel.nextSpecialBugTime - System.currentTimeMillis())
+                scheduleSpecialBugSpawn(remainingToBugMs)
+            }
 
             val remainingBonusMs = gameViewModel.getRemainingBonusMs()
             if (remainingBonusMs > 0) {
@@ -139,14 +145,21 @@ class GameActivity : FragmentActivity(), SensorEventListener {
         }, delayMillis)
     }
 
-    private fun scheduleSpecialBugSpawn() {
+    private fun scheduleSpecialBugSpawn(delayMs: Long) {
         goldenBugHandler.removeCallbacksAndMessages(null)
+        gameViewModel.nextSpecialBugTime = System.currentTimeMillis() + delayMs
+
         goldenBugHandler.postDelayed({
-            if (!gameViewModel.isGameOver) {
+            if (!gameViewModel.isGameOver && gameViewModel.specialBugsSpawned < 3) {
+                gameViewModel.specialBugsSpawned++
                 gameView.spawnSpecialBug()
-                scheduleSpecialBugSpawn()
+
+                if (gameViewModel.specialBugsSpawned < 3) {
+                    val oneThirdMs = (GameSettings.roundDuration * 1000L) / 3
+                    scheduleSpecialBugSpawn(oneThirdMs)
+                }
             }
-        }, 20000)
+        }, delayMs)
     }
 
     private fun activateSelectedBonus() {

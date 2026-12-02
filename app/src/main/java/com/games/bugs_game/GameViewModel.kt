@@ -9,6 +9,9 @@ class GameViewModel : ViewModel() {
     var bonusX: Float = 500f
     var bonusY: Float = 500f
 
+    var specialBugsSpawned: Int = 0
+    var nextSpecialBugTime: Long = 0L
+
     var score: Int = 0
         private set
     var hits: Int = 0
@@ -49,6 +52,9 @@ class GameViewModel : ViewModel() {
         isGameOver = false
         isGameStarted = true
         cancelBonus()
+
+        specialBugsSpawned = 0
+        nextSpecialBugTime = 0L
 
         isBonusOnScreen = false
         bugs.clear()
