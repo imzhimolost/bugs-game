@@ -18,7 +18,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var viewPager: ViewPager2
 
     fun switchToEditorTab() {
-        viewPager.currentItem = 5
+        findViewById<ViewPager2>(R.id.viewPager).currentItem = 5
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

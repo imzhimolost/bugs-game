@@ -32,9 +32,18 @@ interface AppDao {
 
     @Query("SELECT * FROM game_records ORDER BY score DESC")
     fun getAllRecords(): List<RecordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun insertLevel(level: LevelEntity)
+
+    @Query("SELECT * FROM custom_levels ORDER BY id DESC")
+    fun getAllLevels(): List<LevelEntity>
+
+    @Delete
+    fun deleteLevel(level: LevelEntity)
 }
 
-@Database(entities = [UserEntity::class, RecordEntity::class], version = 1)
+@Database(entities = [UserEntity::class, RecordEntity::class, LevelEntity::class], version = 2)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun appDao(): AppDao
 
@@ -49,6 +58,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "bugs_game_database"
                 )
+                    .fallbackToDestructiveMigration()
                     .allowMainThreadQueries()
                     .build()
                 INSTANCE = instance
