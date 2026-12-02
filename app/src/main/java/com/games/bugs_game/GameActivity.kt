@@ -78,12 +78,12 @@ class GameActivity : FragmentActivity(), SensorEventListener {
 
     private fun startNewGame() {
         val duration = GameSettings.roundDuration
-        gameViewModel.startNewGame(duration)
+        gameViewModel.startNewGame(duration, GameSettings.maxBugs)
         updateScore()
 
         bonusDurationHandler.removeCallbacksAndMessages(null)
 
-        gameView.resetBugs()
+        gameView.startLoop()
         startTimer(duration)
         scheduleBonusSpawn()
         scheduleSpecialBugSpawn()
@@ -91,6 +91,7 @@ class GameActivity : FragmentActivity(), SensorEventListener {
 
     private fun resumeAfterRotation() {
         updateScore()
+        gameView.startLoop()
 
         if (gameViewModel.remainingTimeSeconds > 0 && !gameViewModel.isGameOver) {
             startTimer(gameViewModel.remainingTimeSeconds)
@@ -291,14 +292,9 @@ class GameActivity : FragmentActivity(), SensorEventListener {
 
     inner class GameView(context: Context) : View(context) {
 
-        private val bugs = mutableListOf<Bug>()
         private val handler = Handler(Looper.getMainLooper())
         private val missPenalty = 5
-
-        private var bonusX = 500f
-        private var bonusY = 500f
         private val bonusSize = 130f
-        private var isBonusOnScreen = false
 
         private val gameLoop = object : Runnable {
             override fun run() {
@@ -310,22 +306,13 @@ class GameActivity : FragmentActivity(), SensorEventListener {
             }
         }
 
-        init {
-            resetBugs()
-        }
-
-        fun resetBugs() {
-            bugs.clear()
-            isBonusOnScreen = false
-            repeat(GameSettings.maxBugs) {
-                bugs.add(Bug.createRandom())
-            }
+        fun startLoop() {
             handler.removeCallbacks(gameLoop)
             handler.post(gameLoop)
         }
 
         fun normalizeBugsSpeed() {
-            for (bug in bugs) {
+            for (bug in gameViewModel.bugs) {
                 val currentSpeed = hypot(bug.speedX, bug.speedY)
                 if (currentSpeed > 0f) {
                     val factor = bug.baseSpeed / currentSpeed
@@ -337,7 +324,7 @@ class GameActivity : FragmentActivity(), SensorEventListener {
 
         fun spawnSpecialBug() {
             val specialBug = Bug.createBonusBugByType(GameSettings.activeBonusBugType)
-            bugs.add(specialBug)
+            gameViewModel.bugs.add(specialBug)
             invalidate()
 
             val bugTitle = when (specialBug.type) {
@@ -357,14 +344,14 @@ class GameActivity : FragmentActivity(), SensorEventListener {
         }
 
         fun spawnBonus() {
-            bonusX = Random.nextFloat() * 700 + 150
-            bonusY = Random.nextFloat() * 700 + 150
-            isBonusOnScreen = true
+            gameViewModel.bonusX = Random.nextFloat() * 700 + 150
+            gameViewModel.bonusY = Random.nextFloat() * 700 + 150
+            gameViewModel.isBonusOnScreen = true
             invalidate()
 
             bonusHandler.postDelayed({
-                if (isBonusOnScreen && !gameViewModel.isGameOver) {
-                    isBonusOnScreen = false
+                if (gameViewModel.isBonusOnScreen && !gameViewModel.isGameOver) {
+                    gameViewModel.isBonusOnScreen = false
                     scheduleBonusSpawn()
                     invalidate()
                 }
@@ -376,7 +363,7 @@ class GameActivity : FragmentActivity(), SensorEventListener {
             val activeBonus = gameViewModel.getCurrentActiveBonus()
             val bonusSpeedFactor = GameMechanics.getActiveBonusSpeedFactor(activeBonus)
 
-            for (bug in bugs) {
+            for (bug in gameViewModel.bugs) {
                 if (activeBonus == BonusType.GRAVITY) {
                     bug.speedX += tiltX * 1.5f
                     bug.speedY += tiltY * 1.5f
@@ -420,9 +407,9 @@ class GameActivity : FragmentActivity(), SensorEventListener {
             val scaleY = height / 1000f
             val unitScale = getUnitScale()
 
-            if (isBonusOnScreen) {
-                val bx = bonusX * scaleX
-                val by = bonusY * scaleY
+            if (gameViewModel.isBonusOnScreen) {
+                val bx = gameViewModel.bonusX * scaleX
+                val by = gameViewModel.bonusY * scaleY
                 val bSize = bonusSize * unitScale
 
                 val bonusResId = when (GameSettings.activeBonusType) {
@@ -443,7 +430,7 @@ class GameActivity : FragmentActivity(), SensorEventListener {
                 }
             }
 
-            for (bug in bugs) {
+            for (bug in gameViewModel.bugs) {
                 val px = bug.x * scaleX
                 val py = bug.y * scaleY
                 val pSize = bug.size * unitScale
@@ -478,13 +465,13 @@ class GameActivity : FragmentActivity(), SensorEventListener {
                 val touchPx = event.x
                 val touchPy = event.y
 
-                if (isBonusOnScreen) {
-                    val bx = bonusX * scaleX
-                    val by = bonusY * scaleY
+                if (gameViewModel.isBonusOnScreen) {
+                    val bx = gameViewModel.bonusX * scaleX
+                    val by = gameViewModel.bonusY * scaleY
                     val bSize = bonusSize * unitScale
                     val distToBonus = hypot(touchPx - bx, touchPy - by)
                     if (distToBonus <= bSize / 1.2f) {
-                        isBonusOnScreen = false
+                        gameViewModel.isBonusOnScreen = false
                         activateSelectedBonus()
                         scheduleBonusSpawn()
                         invalidate()
@@ -493,7 +480,7 @@ class GameActivity : FragmentActivity(), SensorEventListener {
                 }
 
                 var hitBug: Bug? = null
-                for (bug in bugs.reversed()) {
+                for (bug in gameViewModel.bugs.reversed()) {
                     val px = bug.x * scaleX
                     val py = bug.y * scaleY
                     val pSize = bug.size * unitScale
@@ -507,7 +494,7 @@ class GameActivity : FragmentActivity(), SensorEventListener {
                 if (hitBug != null) {
                     hitBug.health--
                     if (hitBug.health <= 0) {
-                        val earnedPoints = GameMechanics.processBugKill(hitBug, bugs, GameSettings.maxBugs)
+                        val earnedPoints = GameMechanics.processBugKill(hitBug, gameViewModel.bugs, GameSettings.maxBugs)
                         gameViewModel.registerHit(earnedPoints)
                     } else {
                         hitBug.speedX *= 1.3f

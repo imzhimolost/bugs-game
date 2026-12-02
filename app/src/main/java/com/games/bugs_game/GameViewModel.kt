@@ -3,6 +3,12 @@ package com.games.bugs_game
 import androidx.lifecycle.ViewModel
 
 class GameViewModel : ViewModel() {
+
+    val bugs = mutableListOf<Bug>()
+    var isBonusOnScreen: Boolean = false
+    var bonusX: Float = 500f
+    var bonusY: Float = 500f
+
     var score: Int = 0
         private set
     var hits: Int = 0
@@ -35,7 +41,7 @@ class GameViewModel : ViewModel() {
         bonusEndTime = 0L
     }
 
-    fun startNewGame(duration: Int) {
+    fun startNewGame(duration: Int, maxBugs: Int) {
         score = 0
         hits = 0
         misses = 0
@@ -43,6 +49,12 @@ class GameViewModel : ViewModel() {
         isGameOver = false
         isGameStarted = true
         cancelBonus()
+
+        isBonusOnScreen = false
+        bugs.clear()
+        repeat(maxBugs) {
+            bugs.add(Bug.createRandom())
+        }
     }
 
     fun registerHit(points: Int) {
